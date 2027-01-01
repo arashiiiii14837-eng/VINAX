@@ -147,3 +147,23 @@ socket.on("create_conversation", async (title, callback) => {
     callback?.({ error: "Could not create conversation" });
   }
 });
+router.post("/profile", async (req, res) => {
+  try {
+    const { userId, username, displayName } = req.body;
+
+    if (!userId || !username) {
+      return res.status(400).json({
+        error: "User ID and username are required"
+      });
+    }
+
+    return res.status(401).json({
+      error: "Authenticated session required. Profile creation must use the verified user ID."
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      error: "Profile creation failed"
+    });
+  }
+});
