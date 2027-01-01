@@ -1,17 +1,13 @@
-require("dotenv").config();
 
-const { createClient } = require("@supabase/supabase-js");
-
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseKey = process.env.SUPABASE_ANON_KEY;
-
-if (!supabaseUrl || !supabaseKey) {
-  throw new Error("Supabase environment variables are missing");
-}
-
-const supabase = createClient(
-  supabaseUrl,
-  supabaseKey
+CREATE TABLE IF NOT EXISTS public.messages (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  room_id TEXT NOT NULL,
+  sender_id UUID NOT NULL REFERENCES auth.users(id),
+  message TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-module.exports = { supabase };
+ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
+
+CREATE INDEX IF NOT EXISTS messages_room_created_idx
+ON public.messages (room_id, created_at);
