@@ -1,76 +1,34 @@
 
-io.on("connection", (socket) => {
-  console.log("User connected:", socket.id);
-
-  socket.on("join_room", (roomId) => {
+socket.on("join_room", async (roomId, callback) => {
+  try {
     if (
       typeof roomId !== "string" ||
       !/^[a-zA-Z0-9_-]{1,100}$/.test(roomId)
     ) {
-      return;
+      return callback?.({ error: "Invalid room ID" });
     }
 
-    socket.join(roomId);
-  });
+    const { data, error } = await supabase
+      .from("conversation_members")
+      .select("conversation_id")
+      .eq("conversation_id", roomId)
+      .eq("user_id", socket.user.id)
+      .maybeSingle();
 
-  socket.on("send_message", async (message) => {
-    try {
-      if (
-        !message ||
-        typeof message.roomId !== "string" ||
-        typeof message.text !== "string" ||
-        !/^[a-zA-Z0-9_-]{1,100}$/.test(message.roomId) ||
-        !message.text.trim() ||
-        message.text.length > 4000
-      ) {
-        return;
-      }
-
-      socket.emit("message_error", {
-        error: "Authentication and authorization are required before messaging."
+    if (error || !data) {
+      return callback?.({
+        error: "You are not a member of this conversation"
       });
-
-      // پیام تا زمان اضافه شدن احراز هویت ذخیره یا ارسال نمی‌شود.
-
-    } catch (error) {
-      console.error("Message error:", error.message);
-    }
-  });
-
-  socket.on("disconnect", () => {
-    console.log("User disconnected:", socket.id);
-  });
-});
-const io = new Server(server, {
-  cors: {
-    origin: "*",
-    methods: ["GET", "POST"]
-  }
-});
-const { supabase } = require("./supabase");
-
-// بررسی اعتبار توکن کاربر
-io.use(async (socket, next) => {
-  try {
-    const token = socket.handshake.auth?.token;
-
-    if (!token) {
-      return next(new Error("Authentication required"));
     }
 
-    const { data, error } = await supabase.auth.getUser(token);
+    await socket.join(roomId);
 
-    if (error || !data.user) {
-      return next(new Error("Invalid authentication token"));
-    }
-
-    socket.user = {
-      id: data.user.id
-    };
-
-    next();
+    callback?.({
+      success: true,
+      message: "Joined conversation"
+    });
 
   } catch (error) {
-    next(new Error("Authentication failed"));
+    callback?.({ error: "Unable to join conversation" });
   }
 });
