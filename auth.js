@@ -1,55 +1,67 @@
-
-require("dotenv").config();
-
 const express = require("express");
-const http = require("http");
-const cors = require("cors");
-const helmet = require("helmet");
-const { Server } = require("socket.io");
+const router = express.Router();
 
-const authRoutes = require("./auth");
+const { supabase } = require("./supabase");
 
-const app = express();
-const server = http.createServer(app);
+// ثبت نام
+router.post("/register", async (req, res) => {
+  try {
+    const { email, password, username } = req.body;
 
-const PORT = process.env.PORT || 3000;
+    if (!email || !password || !username) {
+      return res.status(400).json({
+        error: "لطفاً تمام اطلاعات را وارد کنید"
+      });
+    }
 
-app.use(helmet());
-app.use(cors());
-app.use(express.json());
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          username
+        }
+      }
+    });
 
-app.use("/api/auth", authRoutes);
+    if (error) throw error;
 
-const io = new Server(server, {
-  cors: {
-    origin: "*",
-    methods: ["GET", "POST"]
+    res.json({
+      message: "ثبت نام با موفقیت انجام شد",
+      user: data.user
+    });
+
+  } catch (error) {
+    res.status(400).json({
+      error: error.message
+    });
   }
 });
 
-app.get("/", (req, res) => {
-  res.json({
-    name: "VINAX",
-    message: "VINAX Server is running!",
-    version: "1.0.0"
-  });
+// ورود
+router.post("/login", async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    const { data, error } =
+      await supabase.auth.signInWithPassword({
+        email,
+        password
+      });
+
+    if (error) throw error;
+
+    res.json({
+      message: "ورود موفقیت آمیز بود",
+      user: data.user,
+      session: data.session
+    });
+
+  } catch (error) {
+    res.status(400).json({
+      error: error.message
+    });
+  }
 });
 
-app.get("/health", (req, res) => {
-  res.json({
-    status: "online",
-    service: "VINAX"
-  });
-});
-
-io.on("connection", (socket) => {
-  console.log("A user connected");
-
-  socket.on("disconnect", () => {
-    console.log("A user disconnected");
-  });
-});
-
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`VINAX server running on port ${PORT}`);
-});
+module.exports = router;
