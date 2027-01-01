@@ -185,5 +185,72 @@ socket.on("set_online", async (callback) => {
   }
 });
 socket.on("disconnect", async () => {
+socket.supabase = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_ANON_KEY,
+  {
+    global: {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  }
+);
   console.log("User disconnected:", socket.user.id);
+});
+socket.on("mark_message_read", async (messageId, callback) => {
+  try {
+    if (!Number.isSafeInteger(messageId) || messageId <= 0) {
+      return callback?.({ error: "Invalid message ID" });
+    }
+
+    // پیدا کردن پیام و بررسی عضویت کاربر
+    const { data: message, error: messageError } =
+      await socket.supabase
+        .from("messages")
+        .select("id, room_id, sender_id")
+        .eq("id", messageId)
+        .maybeSingle();
+
+    if (messageError || !message) {
+      return callback?.({ error: "Message not found" });
+    }
+
+    if (message.sender_id === socket.user.id) {
+      return callback?.({ error: "Cannot mark your own message as read" });
+    }
+
+    const { data: membership, error: memberError } =
+      await socket.supabase
+        .from("conversation_members")
+        .select("user_id")
+        .eq("conversation_id", message.room_id)
+        .eq("user_id", socket.user.id)
+        .maybeSingle();
+
+    if (memberError || !membership) {
+      return callback?.({ error: "Access denied" });
+    }
+
+    const now = new Date().toISOString();
+
+    const { error } = await socket.supabase
+      .from("message_receipts")
+      .upsert({
+        message_id: messageId,
+        user_id: socket.user.id,
+        delivered_at: now,
+        read_at: now
+      }, {
+        onConflict: "message_id,user_id"
+      });
+
+    if (error) throw error;
+
+    callback?.({ success: true });
+
+  } catch (error) {
+    console.error("Read receipt error:", error.message);
+    callback?.({ error: "Could not update read status" });
+  }
 });
