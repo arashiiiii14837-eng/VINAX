@@ -41,3 +41,36 @@ io.on("connection", (socket) => {
     console.log("User disconnected:", socket.id);
   });
 });
+const io = new Server(server, {
+  cors: {
+    origin: "*",
+    methods: ["GET", "POST"]
+  }
+});
+const { supabase } = require("./supabase");
+
+// بررسی اعتبار توکن کاربر
+io.use(async (socket, next) => {
+  try {
+    const token = socket.handshake.auth?.token;
+
+    if (!token) {
+      return next(new Error("Authentication required"));
+    }
+
+    const { data, error } = await supabase.auth.getUser(token);
+
+    if (error || !data.user) {
+      return next(new Error("Invalid authentication token"));
+    }
+
+    socket.user = {
+      id: data.user.id
+    };
+
+    next();
+
+  } catch (error) {
+    next(new Error("Authentication failed"));
+  }
+});
