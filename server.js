@@ -56,3 +56,48 @@ socket.on("send_message", async (message, callback) => {
     });
   }
 });
+socket.on("get_messages", async (roomId, callback) => {
+  try {
+    if (
+      typeof roomId !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,100}$/.test(roomId)
+    ) {
+      return callback?.({ error: "Invalid room ID" });
+    }
+
+    // بررسی عضویت کاربر
+    const { data: membership, error: memberError } =
+      await supabase
+        .from("conversation_members")
+        .select("conversation_id")
+        .eq("conversation_id", roomId)
+        .eq("user_id", socket.user.id)
+        .maybeSingle();
+
+    if (memberError || !membership) {
+      return callback?.({ error: "Access denied" });
+    }
+
+    // دریافت ۵۰ پیام آخر
+    const { data: messages, error } = await supabase
+      .from("messages")
+      .select("id, room_id, sender_id, message, created_at")
+      .eq("room_id", roomId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (error) throw error;
+
+    callback?.({
+      success: true,
+      messages: messages.reverse()
+    });
+
+  } catch (error) {
+    console.error("Get messages error:", error.message);
+
+    callback?.({
+      error: "Could not load messages"
+    });
+  }
+});
