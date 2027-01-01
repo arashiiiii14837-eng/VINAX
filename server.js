@@ -101,3 +101,49 @@ socket.on("get_messages", async (roomId, callback) => {
     });
   }
 });
+socket.on("create_conversation", async (title, callback) => {
+  try {
+    if (
+      typeof title !== "string" ||
+      !title.trim() ||
+      title.length > 100
+    ) {
+      return callback?.({ error: "Invalid conversation title" });
+    }
+
+    const conversationId = require("crypto")
+      .randomUUID();
+
+    const { data: conversation, error } = await supabase
+      .from("conversations")
+      .insert({
+        id: conversationId,
+        title: title.trim(),
+        created_by: socket.user.id
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    const { error: memberError } = await supabase
+      .from("conversation_members")
+      .insert({
+        conversation_id: conversationId,
+        user_id: socket.user.id
+      });
+
+    if (memberError) throw memberError;
+
+    await socket.join(conversationId);
+
+    callback?.({
+      success: true,
+      conversation
+    });
+
+  } catch (error) {
+    console.error("Create conversation:", error.message);
+    callback?.({ error: "Could not create conversation" });
+  }
+});
