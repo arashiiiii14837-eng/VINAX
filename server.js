@@ -167,3 +167,20 @@ router.post("/profile", async (req, res) => {
     });
   }
 });
+socket.on("set_online", async (callback) => {
+  try {
+    const { error } = await supabase
+      .from("profiles")
+      .update({
+        is_online: true
+      })
+      .eq("id", socket.user.id);
+
+    if (error) throw error;
+
+    callback?.({ success: true });
+
+  } catch (error) {
+    callback?.({ error: "Could not update status" });
+  }
+});
