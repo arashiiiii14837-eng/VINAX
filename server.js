@@ -1,34 +1,58 @@
 
-socket.on("join_room", async (roomId, callback) => {
+socket.on("send_message", async (message, callback) => {
   try {
     if (
-      typeof roomId !== "string" ||
-      !/^[a-zA-Z0-9_-]{1,100}$/.test(roomId)
+      !message ||
+      typeof message.roomId !== "string" ||
+      typeof message.text !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,100}$/.test(message.roomId) ||
+      !message.text.trim() ||
+      message.text.length > 4000
     ) {
-      return callback?.({ error: "Invalid room ID" });
+      return callback?.({ error: "Invalid message" });
     }
 
-    const { data, error } = await supabase
-      .from("conversation_members")
-      .select("conversation_id")
-      .eq("conversation_id", roomId)
-      .eq("user_id", socket.user.id)
-      .maybeSingle();
+    // بررسی عضویت فرستنده
+    const { data: membership, error: memberError } =
+      await supabase
+        .from("conversation_members")
+        .select("conversation_id")
+        .eq("conversation_id", message.roomId)
+        .eq("user_id", socket.user.id)
+        .maybeSingle();
 
-    if (error || !data) {
-      return callback?.({
-        error: "You are not a member of this conversation"
-      });
+    if (memberError || !membership) {
+      return callback?.({ error: "Access denied" });
     }
 
-    await socket.join(roomId);
+    // ذخیره پیام
+    const { data: savedMessage, error } = await supabase
+      .from("messages")
+      .insert({
+        room_id: message.roomId,
+        sender_id: socket.user.id,
+        message: message.text.trim()
+      })
+      .select()
+      .single();
+
+    if (error) {
+      throw error;
+    }
+
+    // ارسال پیام ذخیره شده به اعضای اتاق
+    io.to(message.roomId).emit("receive_message", savedMessage);
 
     callback?.({
       success: true,
-      message: "Joined conversation"
+      message: savedMessage
     });
 
   } catch (error) {
-    callback?.({ error: "Unable to join conversation" });
+    console.error("Send message error:", error.message);
+
+    callback?.({
+      error: "Message could not be sent"
+    });
   }
 });
