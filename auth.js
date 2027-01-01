@@ -1,88 +1,55 @@
 
+require("dotenv").config();
+
 const express = require("express");
-const supabase = require("./supabase");
+const http = require("http");
+const cors = require("cors");
+const helmet = require("helmet");
+const { Server } = require("socket.io");
 
-const router = express.Router();
+const authRoutes = require("./auth");
 
-// Register
-router.post("/register", async (req, res) => {
-  try {
-    const { email, password, username } = req.body;
+const app = express();
+const server = http.createServer(app);
 
-    if (!email || !password || !username) {
-      return res.status(400).json({
-        error: "All fields are required"
-      });
-    }
+const PORT = process.env.PORT || 3000;
 
-    if (password.length < 10) {
-      return res.status(400).json({
-        error: "Password must be at least 10 characters"
-      });
-    }
+app.use(helmet());
+app.use(cors());
+app.use(express.json());
 
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password
-    });
+app.use("/api/auth", authRoutes);
 
-    if (error) {
-      return res.status(400).json({ error: error.message });
-    }
-
-    if (data.user && data.session) {
-      const { error: profileError } = await supabase
-        .from("profiles")
-        .insert({
-          id: data.user.id,
-          username
-        });
-
-      if (profileError) {
-        return res.status(400).json({
-          error: "Account created, but profile setup failed"
-        });
-      }
-    }
-
-    return res.status(201).json({
-      message: "Registration request successful",
-      user: data.user,
-      requiresEmailConfirmation: !data.session
-    });
-  } catch {
-    return res.status(500).json({
-      error: "Internal server error"
-    });
+const io = new Server(server, {
+  cors: {
+    origin: "*",
+    methods: ["GET", "POST"]
   }
 });
 
-// Login
-router.post("/login", async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password
-    });
-
-    if (error) {
-      return res.status(401).json({
-        error: "Invalid login credentials"
-      });
-    }
-
-    return res.json({
-      message: "Login successful",
-      user: data.user,
-      session: data.session
-    });
-  } catch {
-    return res.status(500).json({
-      error: "Internal server error"
-    });
-  }
+app.get("/", (req, res) => {
+  res.json({
+    name: "VINAX",
+    message: "VINAX Server is running!",
+    version: "1.0.0"
+  });
 });
 
-module.exports = router;
+app.get("/health", (req, res) => {
+  res.json({
+    status: "online",
+    service: "VINAX"
+  });
+});
+
+io.on("connection", (socket) => {
+  console.log("A user connected");
+
+  socket.on("disconnect", () => {
+    console.log("A user disconnected");
+  });
+});
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`VINAX server running on port ${PORT}`);
+});
