@@ -184,3 +184,6 @@ socket.on("set_online", async (callback) => {
     callback?.({ error: "Could not update status" });
   }
 });
+socket.on("disconnect", async () => {
+  console.log("User disconnected:", socket.user.id);
+});
